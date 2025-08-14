@@ -1,13 +1,11 @@
-version: '3.8'
-
 services:
   # Redis service for rate limiting and chat history
   redis:
     image: redis:7-alpine
-    container_name: ai-assistant-redis
+    container_name: ai-assistant-redis-prod
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    expose:
+      - "6379"
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-defaultpassword}
@@ -21,45 +19,52 @@ services:
 
   # Main AI Assistant Application (Backend)
   app:
-    build: .
-    container_name: ai-assistant-app
+    build: 
+      context: .
+      dockerfile: Dockerfile.prod
+    container_name: ai-assistant-app-prod
     restart: unless-stopped
-    # Remove external port exposure - only accessed via nginx proxy
     expose:
       - "8000"
+    env_file:
+      - .env.prod
     environment:
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD:-defaultpassword}
       - ENVIRONMENT=production
-      - CORS_ORIGINS=${CORS_ORIGINS:-https://yourdomain.com,https://www.yourdomain.com}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:8080}
       - CORS_ALLOW_CREDENTIALS=${CORS_ALLOW_CREDENTIALS:-true}
+      # Email service configuration
+      - MAILJET_API_KEY=${MAILJET_API_KEY}
+      - MAILJET_SECRET_KEY=${MAILJET_SECRET_KEY}
+      - FROM_EMAIL=${FROM_EMAIL}
+      - FROM_NAME=${FROM_NAME}
     volumes:
-      - ./service/chroma_persistent_storage:/app/service/chroma_persistent_storage
-      - ./knowledge_base:/app/knowledge_base:ro
+      # Only mount persistent data, not code
+      - chroma_data:/app/service/chroma_persistent_storage
+      - logs_data:/app/logs
     depends_on:
       redis:
         condition: service_healthy
     networks:
       - ai-assistant-network
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/docs"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
       interval: 30s
       timeout: 10s
       retries: 3
 
   # Frontend Portfolio Application
   frontend:
-    build: ./portfolio
-    container_name: ai-assistant-frontend
+    build: 
+      context: ./portfolio
+      dockerfile: Dockerfile.prod
+    container_name: ai-assistant-frontend-prod
     restart: unless-stopped
     ports:
-      - "80:80"    # Expose frontend on port 80 for production
-      - "443:443"  # HTTPS port for production
-    volumes:
-      - ./portfolio/nginx.prod.conf:/etc/nginx/nginx.conf:ro
-      - /etc/letsencrypt:/etc/letsencrypt:ro  # Mount SSL certificates
+      - "80:80"
     depends_on:
       app:
         condition: service_healthy
@@ -76,8 +81,12 @@ networks:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.20.0.0/16
+        - subnet: 172.21.0.0/16
 
 volumes:
   redis_data:
+    driver: local
+  chroma_data:
+    driver: local
+  logs_data:
     driver: local 

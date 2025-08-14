@@ -1,3 +1,8 @@
 .env
 amrut_mac.pem
 ai-assistant.tar
+.env.prod
+AWS_DEPLOYMENT.md
+CORS_README.md
+SIMPLE_DEPLOYMENT.md
+deploy.sh

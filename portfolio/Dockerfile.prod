@@ -1,0 +1,18 @@
+# Production Frontend Dockerfile
+FROM nginx:1.25-alpine
+
+# Copy static files to nginx html directory
+COPY . /usr/share/nginx/html
+
+# Copy production nginx configuration
+COPY nginx.prod.conf /etc/nginx/nginx.conf
+
+# Expose port 80
+EXPOSE 80
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost/health || exit 1
+
+# Start nginx
+CMD ["nginx", "-g", "daemon off;"] 
